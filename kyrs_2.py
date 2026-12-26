@@ -1,6 +1,8 @@
 import base64
 import binascii
 import hashlib
+import json
+from pathlib import Path
 
 RU_LOWER = "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
 RU_UPPER = RU_LOWER.upper()
@@ -149,6 +151,25 @@ def simple_aes_decrypt(token: str, key: str, rounds: int = 4) -> str: #Деко�
     return pkcs7_unpad(decrypted, 16).decode("utf-8")
 
 
+STORE_PATH = Path(__file__).with_name("шифротексты.txt")
+
+
+def load_ciphertexts() -> dict[str, str]:
+    if not STORE_PATH.exists():
+        return {}
+    with STORE_PATH.open("r", encoding="utf-8") as file:
+        data = json.load(file)
+    if not isinstance(data, dict):
+        raise ValueError("Файл хранилища имеет неверный формат")
+    return data
+
+
+def save_ciphertext(name: str, ciphertext: str) -> None:
+    records = load_ciphertexts()
+    records[name] = ciphertext
+    with STORE_PATH.open("w", encoding="utf-8") as file:
+        json.dump(records, file, ensure_ascii=False, indent=2)
+
 def main() -> None: #Запускает интерактивное консольное меню для выбора шифра, режима и обработки текста
     while True:
         print("\n=== Выберите шифр ===")
@@ -173,7 +194,21 @@ def main() -> None: #Запускает интерактивное консол�
             print("Ошибка: введите 1 или 2.")
             continue
 
-        text = input("Введите текст: ")
+        if action == "2":
+            name = input("Имя записи в общем файле (Enter — ввести шифротекст вручную): ").strip()
+            if name:
+                try:
+                    text = load_ciphertexts()[name]
+                except KeyError:
+                    print(f"Запись «{name}» не найдена в {STORE_PATH.name}.")
+                    continue
+                except (OSError, json.JSONDecodeError, ValueError) as err:
+                    print(f"Не удалось прочитать хранилище: {err}")
+                    continue
+            else:
+                text = input("Введите зашифрованный текст: ")
+        else:
+            text = input("Введите текст: ")
 
         try:
             if cipher == "1":
@@ -188,9 +223,17 @@ def main() -> None: #Запускает интерактивное консол�
 
             print("\nРезультат:")
             print(result)
-        except (ValueError, UnicodeDecodeError, UnicodeEncodeError, binascii.Error) as err:
+            if action == "1":
+                save_name = input("Имя записи для общего файла (Enter — не сохранять): ").strip()
+                if save_name:
+                    save_ciphertext(save_name, result)
+                    print(f"Шифротекст сохранён в {STORE_PATH.name} под именем «{save_name}».")
+        except (ValueError, UnicodeDecodeError, UnicodeEncodeError, binascii.Error, OSError) as err:
             print(f"\nНе удалось выполнить операцию: {err}")
 
 
 if __name__ == "__main__":
     main()
+
+
+
